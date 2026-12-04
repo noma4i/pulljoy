@@ -4,7 +4,7 @@
 
     /// Renders the popup offscreen to a PNG and quits: `PULLJOY_DEMO=1
     /// PULLJOY_SNAPSHOT=out.png`, with `PULLJOY_SNAPSHOT_STATE` set to
-    /// `settings`, `repositories`, `compact` or `dark` for the other screens.
+    /// `settings`, `repositories`, `compact`, `dark`, `sso` or `empty` for the other screens.
     /// For documentation and for checking a layout change without a screen.
     @MainActor
     enum Snapshot {

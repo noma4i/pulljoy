@@ -226,21 +226,31 @@ private let unrelatedGraphQLError = graphqlError(["Field \"bogus\" does not exis
     }
 }
 
-@Suite struct FormatRestrictedOrgsTests {
+@Suite struct DescribeMissingOrgsTests {
     @Test func isNilWhenNothingWasRestricted() {
-        #expect(formatRestrictedOrgs([]) == nil)
+        #expect(describeMissingOrgs(restricted: [], sso: []) == nil)
     }
 
     @Test func namesOneOrg() {
-        #expect(formatRestrictedOrgs(["status-im"]) == "status-im hasn't approved PullJoy")
+        #expect(describeMissingOrgs(restricted: ["status-im"], sso: []) == "status-im hasn't approved PullJoy")
     }
 
     @Test func namesTwoOrgs() {
-        #expect(formatRestrictedOrgs(["acme", "status-im"]) == "acme and status-im haven't approved PullJoy")
+        #expect(describeMissingOrgs(restricted: ["acme", "status-im"], sso: []) == "acme and status-im haven't approved PullJoy")
     }
 
     @Test func namesThreeOrgsWithoutDroppingTheLast() {
-        #expect(formatRestrictedOrgs(["acme", "beta", "status-im"]) == "acme, beta and status-im haven't approved PullJoy")
+        #expect(
+            describeMissingOrgs(restricted: ["acme", "beta", "status-im"], sso: []) == "acme, beta and status-im haven't approved PullJoy")
+    }
+
+    @Test func namesOrgsThatNeedSSO() {
+        #expect(describeMissingOrgs(restricted: [], sso: ["acme"]) == "acme needs SSO sign-in")
+        #expect(describeMissingOrgs(restricted: [], sso: ["acme", "beta"]) == "acme and beta need SSO sign-in")
+    }
+
+    @Test func givesBothReasonsWhenBothApply() {
+        #expect(describeMissingOrgs(restricted: ["acme"], sso: ["beta"]) == "acme hasn't approved PullJoy, beta needs SSO sign-in")
     }
 }
 

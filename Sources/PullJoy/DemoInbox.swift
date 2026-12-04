@@ -17,17 +17,26 @@
         @MainActor
         static func makeInbox(store: AppStore) -> Inbox {
             seedSnoozes(store, now: Date())
+            let state = ProcessInfo.processInfo.environment["PULLJOY_SNAPSHOT_STATE"] ?? ""
             return Inbox(
                 store: store,
-                fetchPRs: { _, _ in FetchedPullRequests(prs: pullRequests(now: Date())) },
+                fetchPRs: { _, _ in
+                    FetchedPullRequests(
+                        prs: state.contains("empty") ? [] : pullRequests(now: Date()),
+                        ssoOrgs: state.contains("sso") ? [SSOOrganization(id: 1, login: "contoso")] : [])
+                },
                 fetchLogin: { _ in me }
             )
         }
 
         static let me = "alex"
 
-        struct Client: GraphQLClient {
+        struct Client: GitHubClient {
             func execute(_ query: String, variables: [String: JSONValue]) async throws -> Data {
+                throw GitHubError.malformed("The demo inbox never talks to GitHub")
+            }
+
+            func get(_ path: String) async throws -> RESTResponse {
                 throw GitHubError.malformed("The demo inbox never talks to GitHub")
             }
         }
@@ -135,8 +144,11 @@
         static let isEnabled = false
         static func makeStore() -> AppStore { preconditionFailure("demo mode is not part of release builds") }
         @MainActor static func makeInbox(store: AppStore) -> Inbox { preconditionFailure("demo mode is not part of release builds") }
-        struct Client: GraphQLClient {
+        struct Client: GitHubClient {
             func execute(_ query: String, variables: [String: JSONValue]) async throws -> Data {
+                preconditionFailure("demo mode is not part of release builds")
+            }
+            func get(_ path: String) async throws -> RESTResponse {
                 preconditionFailure("demo mode is not part of release builds")
             }
         }

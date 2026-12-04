@@ -19,10 +19,13 @@ public struct FetchedPullRequests: Sendable {
     public var prs: [PullRequest]
     /// Orgs the OAuth app cannot see; their PRs are omitted rather than failing the fetch.
     public var restrictedOrgs: [String]
+    /// Orgs left out until the token passes their single sign-on, or nil when GitHub couldn't be asked.
+    public var ssoOrgs: [SSOOrganization]?
 
-    public init(prs: [PullRequest], restrictedOrgs: [String] = []) {
+    public init(prs: [PullRequest], restrictedOrgs: [String] = [], ssoOrgs: [SSOOrganization]? = []) {
         self.prs = prs
         self.restrictedOrgs = restrictedOrgs
+        self.ssoOrgs = ssoOrgs
     }
 }
 
@@ -158,7 +161,7 @@ public func fetchViewerLogin(_ client: any GraphQLClient) async throws -> String
 /// One more attempt at a request that failed on GitHub's side, with no backoff:
 /// throttling arrives as a 403 or 429, which the inbox waits out on its own.
 /// Never once the fetch is cancelled: a dropped request is then no outage.
-private func retryTransient<T: Sendable>(_ attempt: () async throws -> T) async throws -> T {
+func retryTransient<T: Sendable>(_ attempt: () async throws -> T) async throws -> T {
     do {
         return try await attempt()
     } catch  where error.asGitHubError?.isTransient == true {
@@ -278,7 +281,19 @@ private func collectIds(_ client: any GraphQLClient) async throws -> (
     return (order, buckets, mergeOrgs(results.map(\.2)))
 }
 
-public func fetchPullRequests(_ client: any GraphQLClient, myLogin: String) async throws -> FetchedPullRequests {
+/// A failed check must not cost the list it only annotates. A dead token or a cancelled fetch still ends the pass.
+private func checkSSO(_ client: any RESTClient) async throws -> [SSOOrganization]? {
+    do {
+        return try await fetchSSOOrganizations(client)
+    } catch {
+        if error is CancellationError || error.asGitHubError?.isAuth == true { throw error }
+        log.error("couldn't check single sign-on: \(String(describing: error), privacy: .public)")
+        return nil
+    }
+}
+
+public func fetchPullRequests(_ client: any GitHubClient, myLogin: String) async throws -> FetchedPullRequests {
+    async let ssoOrgs = checkSSO(client)
     let meter = RateMeter()
     let metered = MeteredClient(inner: client, meter: meter)
     let (order, buckets, searchRestrictions) = try await collectIds(metered)
@@ -302,5 +317,6 @@ public func fetchPullRequests(_ client: any GraphQLClient, myLogin: String) asyn
     // Only on the way out: a fetch that threw has no complete number to report.
     await meter.report()
 
-    return FetchedPullRequests(prs: prs, restrictedOrgs: mergeOrgs([searchRestrictions] + results.map(\.2)))
+    return FetchedPullRequests(
+        prs: prs, restrictedOrgs: mergeOrgs([searchRestrictions] + results.map(\.2)), ssoOrgs: try await ssoOrgs)
 }

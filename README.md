@@ -21,7 +21,7 @@ It is a native macOS app built with Apple's own tools: **Swift, SwiftUI and AppK
 
 - 🎯 **Only what needs you.** Review requests, re-reviews, replies you owe, mentions. Each PR sits under the reason it's there, longest wait first. The ones waiting on somebody else collapse into their own section.
 - 🧑‍💻 **Your own PRs, too**, when there's something for you to do: changes requested, a comment you haven't answered, red CI, merge conflicts, or approved and ready to merge.
-- 🔒 **Private repos and team requests.** If an organisation restricts OAuth Apps, its pull requests are left out and a notice names it. The list stays current for every organisation PullJoy can see.
+- 🔒 **Private repos and team requests.** If an organisation restricts OAuth Apps, its pull requests are left out and a notice names it. If an organisation requires SAML single sign-on, the notice has an **Authorize** button that opens its sign-on page. The list stays current for every organisation PullJoy can see.
 - 🧬 **Stacks stay together.** A stacked PR shows its place in the chain (`2/4`), drawn as one connected run, dotted where a member is hidden.
 - 💤 **Snooze until new activity**, for 4 hours or until tomorrow, with Undo.
 - 🔕 **Unsubscribe** from a pull request you no longer care about: GitHub stops notifying you and PullJoy hides it for good, with Undo.

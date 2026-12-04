@@ -40,6 +40,7 @@ struct Toast: Equatable {
 @Observable
 final class AppModel {
     let inbox: Inbox
+    let sso: SSOSignIn
     let updater: UpdateChecker
     @ObservationIgnored let store: AppStore
     @ObservationIgnored private let tokenStore: any TokenStore
@@ -96,6 +97,7 @@ final class AppModel {
             self.tokenStore = KeychainTokenStore(service: AppConfig.appName)
             self.inbox = Inbox(store: store)
         }
+        self.sso = SSOSignIn(inbox: inbox)
         self.updater = UpdateChecker(repository: AppConfig.updateRepository ?? "", currentVersion: AppConfig.version)
 
         let tools = MCPTools(inbox: inbox, store: store, version: AppConfig.version)
@@ -138,7 +140,7 @@ final class AppModel {
         launchAtLogin = LoginItem.status
         shortcutActive = hotKey.isActive
         // Opening onto a stale list is the one moment worth spending a fetch on.
-        if inbox.client != nil, inbox.snapshot.shouldRefreshOnOpen(now: now) {
+        if inbox.client != nil, sso.isAwaited || inbox.snapshot.shouldRefreshOnOpen(now: now) {
             refresh()
         }
         ensureSelection()
@@ -223,9 +225,10 @@ final class AppModel {
         openURL(item.pr.url)
     }
 
-    func openURL(_ string: String) {
-        guard isSafeExternalURL(string), let url = URL(string: string) else { return }
-        NSWorkspace.shared.open(url)
+    @discardableResult
+    func openURL(_ string: String) -> Bool {
+        guard isSafeExternalURL(string), let url = URL(string: string) else { return false }
+        return NSWorkspace.shared.open(url)
     }
 
     func perform(_ action: PRMenuAction, on item: ClassifiedPullRequest) {
@@ -388,6 +391,7 @@ final class AppModel {
 
     func signOut() {
         signInTask?.cancel()
+        sso.reset()
         // Signed out of this run either way; a failed delete is reported
         // because the token would load again at the next launch.
         do {

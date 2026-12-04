@@ -20,7 +20,7 @@ private struct Change: Equatable, Sendable {
     var state: String
 }
 
-private final class RecordingClient: GraphQLClient, @unchecked Sendable {
+private final class RecordingClient: GitHubClient, @unchecked Sendable {
     private let lock = NSLock()
     private var recorded: [Change] = []
     private let failure: GitHubError?
@@ -28,6 +28,10 @@ private final class RecordingClient: GraphQLClient, @unchecked Sendable {
     init(failure: GitHubError? = nil) { self.failure = failure }
 
     var changes: [Change] { lock.withLock { recorded } }
+
+    func get(_ path: String) async throws -> RESTResponse {
+        throw TestError("RecordingClient only records mutations")
+    }
 
     func execute(_ query: String, variables: [String: JSONValue]) async throws -> Data {
         if let failure { throw failure }

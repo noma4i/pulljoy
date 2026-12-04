@@ -203,7 +203,11 @@ struct TestError: LocalizedError, Equatable {
 
 // MARK: - GraphQL
 
-struct DummyClient: GraphQLClient {
+struct DummyClient: GitHubClient {
+    func get(_ path: String) async throws -> RESTResponse {
+        throw TestError("DummyClient is never called")
+    }
+
     func execute(_ query: String, variables: [String: JSONValue]) async throws -> Data {
         throw TestError("DummyClient is never called")
     }
@@ -232,14 +236,27 @@ struct GraphQLCall: Sendable {
 }
 
 /// A client answering from a closure, recording every call it gets.
-final class FakeGraphQLClient: GraphQLClient, @unchecked Sendable {
+final class FakeGraphQLClient: GitHubClient, @unchecked Sendable {
     typealias Answer = @Sendable (GraphQLCall) async throws -> JSONValue
+    typealias RESTAnswer = @Sendable (String) async throws -> RESTResponse
 
     private let lock = NSLock()
     private var recorded: [GraphQLCall] = []
+    private var recordedPaths: [String] = []
     private let answer: Answer
+    private let rest: RESTAnswer
 
-    init(_ answer: @escaping Answer) { self.answer = answer }
+    init(_ answer: @escaping Answer, rest: @escaping RESTAnswer = { _ in RESTResponse(body: Data("[]".utf8)) }) {
+        self.answer = answer
+        self.rest = rest
+    }
+
+    var paths: [String] { lock.withLock { recordedPaths } }
+
+    func get(_ path: String) async throws -> RESTResponse {
+        lock.withLock { recordedPaths.append(path) }
+        return try await rest(path)
+    }
 
     var calls: [GraphQLCall] { lock.withLock { recorded } }
     func calls(_ kind: QueryKind) -> [GraphQLCall] { calls.filter { $0.kind == kind } }

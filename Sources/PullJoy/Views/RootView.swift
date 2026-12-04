@@ -38,6 +38,10 @@ struct RootView: View {
         } else {
             HeaderView(model: model)
             Divider()
+            if !snapshot.ssoOrganizations.isEmpty {
+                SSOBanner(model: model)
+                Divider()
+            }
             InboxListView(model: model)
             Divider()
             HintsBar()

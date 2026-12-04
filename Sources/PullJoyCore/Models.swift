@@ -314,6 +314,17 @@ public struct Snooze: Hashable, Codable, Sendable {
     }
 }
 
+/// An organization whose pull requests GitHub leaves out until the token is authorized through its single sign-on.
+public struct SSOOrganization: Hashable, Sendable, Identifiable {
+    public var id: Int
+    public var login: String
+
+    public init(id: Int, login: String) {
+        self.id = id
+        self.login = login
+    }
+}
+
 public struct InboxSnapshot: Hashable, Sendable {
     public enum Status: String, Codable, Sendable {
         case signedOut = "signed-out"
@@ -330,6 +341,7 @@ public struct InboxSnapshot: Hashable, Sendable {
     public var myLogin: String?
     /// Repositories seen in the fetched pull requests, for the settings picker.
     public var knownRepositories: [String]
+    public var ssoOrganizations: [SSOOrganization]
 
     public init(
         status: Status = .signedOut,
@@ -338,7 +350,8 @@ public struct InboxSnapshot: Hashable, Sendable {
         lastUpdatedAt: Date? = nil,
         errorMessage: String? = nil,
         myLogin: String? = nil,
-        knownRepositories: [String] = []
+        knownRepositories: [String] = [],
+        ssoOrganizations: [SSOOrganization] = []
     ) {
         self.status = status
         self.items = items
@@ -347,6 +360,7 @@ public struct InboxSnapshot: Hashable, Sendable {
         self.errorMessage = errorMessage
         self.myLogin = myLogin
         self.knownRepositories = knownRepositories
+        self.ssoOrganizations = ssoOrganizations
     }
 
     public static let signedOut = InboxSnapshot()

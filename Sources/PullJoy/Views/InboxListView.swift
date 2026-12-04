@@ -128,7 +128,7 @@ struct EmptyStateView: View {
     private var detail: String {
         switch health {
         case .failed: "What you see may be stale or incomplete."
-        case .partial(let notice): "Up to date for everything else, but \(notice) — their pull requests aren't shown."
+        case .partial(let notice): "Up to date for everything else, but \(notice) — some pull requests may be missing."
         case .clear: "Nothing waiting on you. Great job, buddy."
         }
     }

@@ -7,7 +7,7 @@ import PullJoyCore
 @MainActor
 @Observable
 public final class Inbox {
-    public typealias FetchPRs = @Sendable (any GraphQLClient, String) async throws -> FetchedPullRequests
+    public typealias FetchPRs = @Sendable (any GitHubClient, String) async throws -> FetchedPullRequests
     public typealias FetchLogin = @Sendable (any GraphQLClient) async throws -> String
 
     public private(set) var snapshot = InboxSnapshot.signedOut
@@ -16,7 +16,7 @@ public final class Inbox {
     /// previous account's identity and list are dropped, and any pass still in
     /// flight is disowned, so a late result or a stale 401 cannot land on the
     /// next account. Signing out also stops the poller.
-    @ObservationIgnored public var client: (any GraphQLClient)? {
+    @ObservationIgnored public var client: (any GitHubClient)? {
         didSet {
             session += 1
             resetToSignedOut()
@@ -52,7 +52,7 @@ public final class Inbox {
 
     public init(
         store: AppStore,
-        client: (any GraphQLClient)? = nil,
+        client: (any GitHubClient)? = nil,
         now: @escaping @Sendable () -> Date = { Date() },
         fetchPRs: @escaping FetchPRs = { try await fetchPullRequests($0, myLogin: $1) },
         fetchLogin: @escaping FetchLogin = { try await fetchViewerLogin($0) }
@@ -173,7 +173,7 @@ public final class Inbox {
 
     /// The synchronous start of a pass: the client to fetch with, or nil when
     /// there is nothing to fetch.
-    private func beginPass() -> (any GraphQLClient)? {
+    private func beginPass() -> (any GitHubClient)? {
         guard let client else {
             resetToSignedOut()
             return nil
@@ -190,7 +190,7 @@ public final class Inbox {
         return client
     }
 
-    private func fetchAndApply(_ client: any GraphQLClient, session: Int) async {
+    private func fetchAndApply(_ client: any GitHubClient, session: Int) async {
         // The credentials changed while this pass was waiting on the network:
         // its result, or its error, belongs to an account that is gone.
         var isCurrent: Bool { session == self.session && self.client != nil }
@@ -210,12 +210,15 @@ public final class Inbox {
             let fetchedAt = now()
             let items = classified(myLogin: login, at: fetchedAt)
             rateLimitedUntil = nil
+            let ssoOrganizations = fetched.ssoOrgs ?? snapshot.ssoOrganizations
             emit {
                 $0.status = .ready
                 $0.items = items
                 $0.attentionCount = countAttention(items)
                 $0.lastUpdatedAt = fetchedAt
-                $0.errorMessage = formatRestrictedOrgs(fetched.restrictedOrgs)
+                $0.ssoOrganizations = ssoOrganizations
+                $0.errorMessage = describeMissingOrgs(
+                    restricted: fetched.restrictedOrgs, sso: ssoOrganizations.map(\.login), ssoChecked: fetched.ssoOrgs != nil)
                 $0.myLogin = login
                 $0.knownRepositories = collectRepositories(fetched.prs)
             }
@@ -253,6 +256,24 @@ public final class Inbox {
         } catch let error as GitHubError {
             guard error.isOnlyRestriction, let organization = error.restrictedOrganizations.first else { throw error }
             return .refusedByOrganization(organization)
+        }
+    }
+
+    /// The page that lets this token through the organization's single sign-on,
+    /// or nil when it already has access. Asked for when needed: GitHub's link is short-lived.
+    public func ssoAuthorizationURL(for organization: SSOOrganization) async throws -> URL? {
+        guard let client else { throw GitHubError.malformed("Signed out, so there is no account to authorize") }
+        let session = self.session
+        do {
+            let url = try await fetchSSOAuthorizationURL(client, organizationID: organization.id)
+            // The link authorizes the token that asked, which is gone once the account changes.
+            guard session == self.session else { throw CancellationError() }
+            return url
+        } catch {
+            guard session == self.session else { throw CancellationError() }
+            guard error.asGitHubError?.isAuth == true else { throw error }
+            onAuthError?()
+            throw CancellationError()
         }
     }
 
